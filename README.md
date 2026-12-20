@@ -10,11 +10,11 @@ https://makey06.github.io/Fun-WIP/
 
 | Folder | Description |
 |--------|-------------|
-| `DisneylandPlanner/` | A Disneyland trip planner for organizing an itinerary, with a standalone HTML view and a React/TSX version. |
-| `Surveys/` | A simple interactive survey form (AZ Survey). |
-| `ToDoCalendar/` | A task management app with an integrated school calendar viewer (SUSD). Supports tagging, filtering, notes, and tracking completed tasks. Stores data locally in the browser, no backend required. |
-| `ChessLearningSimulator/` | A full chess game and learning tool in a single HTML file. Practice mode, vs-computer with adjustable difficulty, or local two-player, plus a learning mode that highlights every legal move on the board. |
 | `garage-gym-workout-split/` | A garage gym legs / push / pull workout split, 5 days a week in 60 minutes, with a clickable visual for all 37 exercises and floating session, rest, and cardio timers. |
+| `ChessLearningSimulator/` | A full chess game and learning tool in a single HTML file. Practice mode, vs-computer with adjustable difficulty, or local two-player, plus a learning mode that highlights every legal move on the board. |
+| `ToDoCalendar/` | A task management app with an integrated school calendar viewer (SUSD). Supports tagging, filtering, notes, and tracking completed tasks. Stores data locally in the browser, no backend required. |
+| `Surveys/` | A simple interactive survey form (AZ Survey). |
+| `DisneylandPlanner/` | A Disneyland trip planner for organizing an itinerary, with a standalone HTML view and a React/TSX version. |
 
 ## Deployment
 
