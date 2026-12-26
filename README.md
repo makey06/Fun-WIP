@@ -15,6 +15,7 @@ https://makey06.github.io/Fun-WIP/
 | `ToDoCalendar/` | A task management app with an integrated school calendar viewer (SUSD). Supports tagging, filtering, notes, and tracking completed tasks. Stores data locally in the browser, no backend required. |
 | `Surveys/` | A simple interactive survey form (AZ Survey). |
 | `DisneylandPlanner/` | A Disneyland trip planner for organizing an itinerary, with a standalone HTML view and a React/TSX version. |
+| `piano-tracker/` | **In progress.** A piano practice prototype that displays sheet music (starting with Jingle Bells), listens through the device microphone, and tracks across the score in sync with the notes played, marking correct and incorrect notes. |
 
 ## Deployment
 

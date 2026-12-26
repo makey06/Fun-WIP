@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jingle Bells — Piano Tracker Prototype</title>
+<style>
+  :root { --ink:#1a1a2e; --paper:#fffdf5; --accent:#2563eb; --good:#16a34a; --bad:#dc2626; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#f3f4f6; color:var(--ink); }
+  header { padding:16px 20px 4px; max-width:960px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 2px; }
+  .sub { color:#6b7280; font-size:14px; margin:0; }
+  main { max-width:960px; margin:0 auto; padding:12px 20px 32px; }
+  .card { background:var(--paper); border:1px solid #e5e7eb; border-radius:12px; padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  #score-wrap { overflow-x:auto; }
+  svg { display:block; margin:0 auto; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  button { font-size:15px; padding:10px 18px; border-radius:999px; border:1px solid #d1d5db; background:#fff; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .status { display:flex; flex-wrap:wrap; gap:18px; font-size:15px; margin-top:12px; }
+  .status b { font-variant-numeric:tabular-nums; }
+  #heard { min-width:120px; }
+  #progress-bar { height:8px; background:#e5e7eb; border-radius:999px; overflow:hidden; margin-top:12px; }
+  #progress-fill { height:100%; width:0%; background:var(--good); transition:width .25s; }
+  #message { font-size:16px; font-weight:600; min-height:22px; margin-top:10px; }
+  .piano { position:relative; display:flex; height:140px; user-select:none; -webkit-user-select:none; touch-action:manipulation; }
+  .white-key { flex:1; background:#fff; border:1px solid #9ca3af; border-radius:0 0 6px 6px; position:relative; cursor:pointer; }
+  .white-key span { position:absolute; bottom:6px; left:0; right:0; text-align:center; font-size:12px; color:#6b7280; pointer-events:none; }
+  .white-key:active, .white-key.hit { background:#dbeafe; }
+  .black-key { position:absolute; top:0; width:6%; height:88px; background:#111827; border-radius:0 0 5px 5px; z-index:2; cursor:pointer; transform:translateX(-50%); }
+  .black-key:active, .black-key.hit { background:#374151; }
+  .hint { color:#6b7280; font-size:13px; margin-top:10px; line-height:1.5; }
+  label.toggle { font-size:14px; display:flex; gap:6px; align-items:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎹 Jingle Bells — Piano Tracker</h1>
+  <p class="sub">Prototype: play the melody, the cursor follows what the microphone hears.</p>
+</header>
+<main>
+  <div class="card">
+    <div class="controls">
+      <button id="mic-btn" class="primary">🎤 Start listening</button>
+      <button id="ref-btn">▶ Hear next note</button>
+      <button id="reset-btn">↺ Restart</button>
+      <label class="toggle"><input type="checkbox" id="octave-flex" checked> Accept any octave</label>
+    </div>
+    <div class="status">
+      <div id="heard">Heard: <b>—</b></div>
+      <div>Next note: <b id="next-note">E4</b></div>
+      <div>Correct: <b id="correct-count">0</b></div>
+      <div>Mistakes: <b id="mistake-count">0</b></div>
+      <div>Accuracy: <b id="accuracy">—</b></div>
+    </div>
+    <div id="progress-bar"><div id="progress-fill"></div></div>
+    <div id="message">Press “Start listening”, allow microphone access, then play the highlighted note.</div>
+  </div>
+
+  <div class="card" id="score-wrap"></div>
+
+  <div class="card">
+    <div class="piano" id="piano"></div>
+    <p class="hint">No piano handy? Tap the keys above to test the tracking. With a real piano, keep the device near the instrument and play one note at a time. Repeated notes (the three E's) need a clear re-strike so the app can hear each one.</p>
+  </div>
+</main>
+
+<script>
+"use strict";
+/* ---------- Song data: Jingle Bells (chorus), C major, simplified ---------- */
+// [noteName, beats, lyric]
+const SONG = [
+  ["E4",1,"Jin"],["E4",1,"gle"],["E4",2,"bells"],
+  ["E4",1,"jin"],["E4",1,"gle"],["E4",2,"bells"],
+  ["E4",1,"jin"],["G4",1,"gle"],["C4",1,"all"],["D4",1,"the"],
+  ["E4",4,"way"],
+  ["F4",1,"Oh"],["F4",1,"what"],["F4",1,"fun"],["F4",1,"it"],
+  ["F4",1,"is"],["E4",1,"to"],["E4",.5,"ride"],["E4",.5,"in"],["E4",1,"a"],
+  ["E4",1,"one"],["D4",1,"horse"],["D4",1,"o"],["E4",1,"pen"],
+  ["D4",2,"sleigh"],["G4",2,"hey"],
+  ["E4",1,"Jin"],["E4",1,"gle"],["E4",2,"bells"],
+  ["E4",1,"jin"],["E4",1,"gle"],["E4",2,"bells"],
+  ["E4",1,"jin"],["G4",1,"gle"],["C4",1,"all"],["D4",1,"the"],
+  ["E4",4,"way"],
+  ["F4",1,"Oh"],["F4",1,"what"],["F4",1,"fun"],["F4",1,"it"],
+  ["F4",1,"is"],["E4",1,"to"],["E4",.5,"ride"],["E4",.5,"in"],["E4",1,"a"],
+  ["G4",1,"one"],["G4",1,"horse"],["F4",1,"o"],["D4",1,"pen"],
+  ["C4",4,"sleigh"]
+];
+const NOTE_TO_MIDI = {C:0,"C#":1,D:2,"D#":3,E:4,F:5,"F#":6,G:7,"G#":8,A:9,"A#":10,B:11};
+function nameToMidi(name){ const m=name.match(/^([A-G]#?)(\d)$/); return NOTE_TO_MIDI[m[1]] + (parseInt(m[2])+1)*12; }
+function midiToName(m){ const n=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"]; return n[m%12]+(Math.floor(m/12)-1); }
+const NOTES = SONG.map(([name,beats,lyric])=>({name,beats,lyric,midi:nameToMidi(name)}));
+
+/* ---------- Sheet music rendering (SVG) ---------- */
+const STEP = {C:0,D:1,E:2,F:3,G:4,A:5,B:6};
+function staffStep(name){ const m=name.match(/^([A-G])(\d)$/); return STEP[m[1]] + (parseInt(m[2])-4)*7 - 2; } // E4 = 0 (bottom line)
+const LINE_GAP = 11, SYSTEM_H = 118, LEFT = 64, RIGHT = 24, WIDTH = 900;
+const bars = []; { let bar=[], beats=0;
+  for (const n of NOTES){ bar.push(n); beats+=n.beats; if (beats>=4){ bars.push(bar); bar=[]; beats=0; } }
+  if (bar.length) bars.push(bar);
+}
+const BARS_PER_SYSTEM = 4;
+const systems = Math.ceil(bars.length / BARS_PER_SYSTEM);
+const noteEls = [];
+function renderScore(){
+  const H = systems*SYSTEM_H + 16;
+  let s = `<svg width="${WIDTH}" height="${H}" viewBox="0 0 ${WIDTH} ${H}" role="img" aria-label="Jingle Bells sheet music">`;
+  let noteIndex = 0;
+  for (let sys=0; sys<systems; sys++){
+    const topY = 34 + sys*SYSTEM_H;               // top staff line (F5)
+    const bottomY = topY + 4*LINE_GAP;            // bottom staff line (E4)
+    const sysBars = bars.slice(sys*BARS_PER_SYSTEM,(sys+1)*BARS_PER_SYSTEM);
+    const barW = (WIDTH-LEFT-RIGHT)/BARS_PER_SYSTEM;
+    for (let l=0;l<5;l++) s += `<line x1="${LEFT-30}" y1="${topY+l*LINE_GAP}" x2="${WIDTH-RIGHT}" y2="${topY+l*LINE_GAP}" stroke="#374151" stroke-width="1"/>`;
+    s += `<text x="${LEFT-28}" y="${bottomY+6}" font-size="52" fill="#111827">𝄞</text>`;
+    if (sys===0) s += `<text x="${LEFT+2}" y="${topY+16}" font-size="20" font-weight="bold" fill="#111827">4</text><text x="${LEFT+2}" y="${topY+38}" font-size="20" font-weight="bold" fill="#111827">4</text>`;
+    sysBars.forEach((bar,bi)=>{
+      const barX = LEFT + (sys===0?26:0) + bi*barW;
+      const usable = barW - (sys===0&&bi===0?26:0) - 14;
+      let beatPos = 0;
+      bar.forEach(n=>{
+        const x = barX + 18 + (beatPos/4)*usable;
+        const y = bottomY - staffStep(n.name)*(LINE_GAP/2);
+        n.x=x; n.y=y; n.sys=sys;
+        beatPos += n.beats;
+        // ledger lines
+        const step = staffStep(n.name);
+        for (let ls=-2; ls>=step; ls-=2){ const ly=bottomY-ls*(LINE_GAP/2); s+=`<line x1="${x-11}" y1="${ly}" x2="${x+11}" y2="${ly}" stroke="#374151"/>`; }
+        const hollow = n.beats>=2;
+        const stemUp = step < 4;
+        if (n.beats<4){
+          const sx = stemUp ? x+7 : x-7, sy = stemUp ? y-34 : y+34;
+          s += `<line class="stem" data-i="${noteIndex}" x1="${sx}" y1="${y}" x2="${sx}" y2="${sy}" stroke="#111827" stroke-width="1.6"/>`;
+          if (n.beats===0.5) s += `<path class="flag" data-i="${noteIndex}" d="M ${sx} ${sy} q 10 4 8 16 q -2 -8 -8 -10" fill="#111827"/>`;
+        }
+        s += `<ellipse class="notehead" data-i="${noteIndex}" cx="${x}" cy="${y}" rx="7.5" ry="5.4" transform="rotate(-18 ${x} ${y})" fill="${hollow?"#fffdf5":"#111827"}" stroke="#111827" stroke-width="1.6"/>`;
+        s += `<text x="${x}" y="${bottomY+30}" font-size="13" text-anchor="middle" fill="#4b5563">${n.lyric}</text>`;
+        noteIndex++;
+      });
+      const endX = LEFT + (sys===0?26:0) + (bi+1)*barW;
+      const isLast = sys===systems-1 && bi===sysBars.length-1;
+      s += `<line x1="${endX}" y1="${topY}" x2="${endX}" y2="${bottomY}" stroke="#374151" stroke-width="${isLast?4:1}"/>`;
+    });
+  }
+  s += `<rect id="cursor" x="0" y="0" width="26" height="${4*LINE_GAP+26}" rx="6" fill="rgba(37,99,235,.14)" stroke="#2563eb" stroke-width="1.6"/>`;
+  s += `</svg>`;
+  document.getElementById("score-wrap").innerHTML = s;
+  document.querySelectorAll(".notehead").forEach(el=>noteEls[+el.dataset.i]=el);
+}
+renderScore();
+
+/* ---------- Game state ---------- */
+let pos=0, correct=0, mistakes=0, finished=false;
+const $ = id=>document.getElementById(id);
+function paint(){
+  NOTES.forEach((n,i)=>{
+    const el=noteEls[i]; if(!el) return;
+    const hollow=n.beats>=2;
+    if (n.state==="correct"){ el.setAttribute("fill","#16a34a"); el.setAttribute("stroke","#16a34a"); }
+    else if (n.state==="wrong"){ el.setAttribute("fill","#dc2626"); el.setAttribute("stroke","#dc2626"); }
+    else { el.setAttribute("fill",hollow?"#fffdf5":"#111827"); el.setAttribute("stroke","#111827"); }
+  });
+  const cur=document.getElementById("cursor");
+  if (pos<NOTES.length){
+    const n=NOTES[pos], topY=34+n.sys*SYSTEM_H;
+    cur.setAttribute("x",n.x-13); cur.setAttribute("y",topY-13); cur.style.display="";
+    $("next-note").textContent=n.name;
+  } else { cur.style.display="none"; $("next-note").textContent="—"; }
+  $("correct-count").textContent=correct;
+  $("mistake-count").textContent=mistakes;
+  const total=correct+mistakes;
+  $("accuracy").textContent= total? Math.round(100*correct/total)+"%" : "—";
+  $("progress-fill").style.width=(100*pos/NOTES.length)+"%";
+}
+function judge(midi){
+  if (finished || pos>=NOTES.length) return;
+  const expected=NOTES[pos].midi;
+  const flex=$("octave-flex").checked;
+  const match = flex ? (midi%12)===(expected%12) : midi===expected;
+  if (match){
+    NOTES[pos].state="correct"; correct++; pos++;
+    if (pos>=NOTES.length){ finished=true; $("message").textContent=`🎉 Finished! ${correct} correct, ${mistakes} mistakes. Restart to play again.`; }
+    else $("message").textContent="✓ Correct — next note: "+NOTES[pos].name;
+  } else {
+    mistakes++;
+    const el=noteEls[pos], prev=NOTES[pos].state;
+    NOTES[pos].state="wrong"; paint();
+    $("message").textContent=`✗ That was ${midiToName(midi)} — expected ${NOTES[pos].name}. Try again.`;
+    setTimeout(()=>{ if(NOTES[pos]&&NOTES[pos].state==="wrong"){NOTES[pos].state=prev; paint();} },450);
+    return;
+  }
+  paint();
+}
+$("reset-btn").onclick=()=>{ pos=0; correct=0; mistakes=0; finished=false; NOTES.forEach(n=>delete n.state); $("message").textContent="Restarted. Play the highlighted note: "+NOTES[0].name; paint(); };
+paint();
+
+/* ---------- Reference tone + on-screen piano ---------- */
+let audioCtx=null;
+function ensureCtx(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==="suspended") audioCtx.resume(); return audioCtx; }
+function playTone(midi){
+  const ctx=ensureCtx(), t=ctx.currentTime;
+  const osc=ctx.createOscillator(), gain=ctx.createGain();
+  osc.type="triangle"; osc.frequency.value=440*Math.pow(2,(midi-69)/12);
+  gain.gain.setValueAtTime(0.0001,t);
+  gain.gain.exponentialRampToValueAtTime(0.25,t+0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001,t+1.1);
+  osc.connect(gain).connect(ctx.destination); osc.start(t); osc.stop(t+1.15);
+}
+$("ref-btn").onclick=()=>{ if(pos<NOTES.length) playTone(NOTES[pos].midi); };
+(function buildPiano(){
+  const piano=$("piano"), whites=[["C4",60],["D4",62],["E4",64],["F4",65],["G4",67],["A4",69],["B4",71],["C5",72]];
+  const blacks=[["C#4",61,1],["D#4",63,2],["F#4",66,4],["G#4",68,5],["A#4",70,6]];
+  whites.forEach(([name,midi])=>{
+    const k=document.createElement("div"); k.className="white-key"; k.innerHTML=`<span>${name}</span>`;
+    k.onpointerdown=e=>{ e.preventDefault(); playTone(midi); judge(midi); };
+    piano.appendChild(k);
+  });
+  blacks.forEach(([name,midi,after])=>{
+    const k=document.createElement("div"); k.className="black-key"; k.style.left=(after*100/whites.length)+"%"; k.title=name;
+    k.onpointerdown=e=>{ e.preventDefault(); playTone(midi); judge(midi); };
+    piano.appendChild(k);
+  });
+})();
+
+/* ---------- Microphone pitch detection (autocorrelation) ---------- */
+let listening=false, analyser=null, micStream=null;
+let stableMidi=null, stableSince=0, armed=true, wrongLatched=null, peakRms=0, dipped=false;
+function autoCorrelate(buf, sampleRate){
+  let rms=0; for(let i=0;i<buf.length;i++) rms+=buf[i]*buf[i];
+  rms=Math.sqrt(rms/buf.length);
+  if (rms<0.012) return {freq:-1,rms};
+  let r1=0, r2=buf.length-1; const th=0.2;
+  for(let i=0;i<buf.length/2;i++) if(Math.abs(buf[i])<th){r1=i;break;}
+  for(let i=1;i<buf.length/2;i++) if(Math.abs(buf[buf.length-i])<th){r2=buf.length-i;break;}
+  const b=buf.slice(r1,r2), n=b.length;
+  const c=new Array(n).fill(0);
+  for(let lag=0;lag<n;lag++){ let sum=0; for(let i=0;i<n-lag;i++) sum+=b[i]*b[i+lag]; c[lag]=sum; }
+  let d=0; while(d<n-1 && c[d]>c[d+1]) d++;
+  let maxVal=-1, maxLag=-1;
+  for(let i=d;i<n;i++) if(c[i]>maxVal){maxVal=c[i];maxLag=i;}
+  if (maxLag<=0) return {freq:-1,rms};
+  const clarity = c[0]>0 ? maxVal/c[0] : 0;
+  if (clarity<0.55) return {freq:-1,rms};
+  let T0=maxLag;
+  if (T0>0 && T0<n-1){ const x1=c[T0-1],x2=c[T0],x3=c[T0+1]; const a=(x1+x3-2*x2)/2, bb=(x3-x1)/2; if(a) T0=T0-bb/(2*a); }
+  return {freq:sampleRate/T0, rms};
+}
+function listenLoop(){
+  if(!listening) return;
+  requestAnimationFrame(listenLoop);
+  const buf=new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(buf);
+  const {freq,rms}=autoCorrelate(buf,audioCtx.sampleRate);
+  const now=performance.now();
+  // Re-arm logic for repeated notes: envelope dip then rise, or silence.
+  if (rms>peakRms) peakRms=rms;
+  if (peakRms>0.03 && rms<peakRms*0.4) dipped=true;
+  if (dipped && rms>peakRms*0.65){ armed=true; dipped=false; peakRms=rms; stableMidi=null; }
+  if (rms<0.012){ armed=true; wrongLatched=null; stableMidi=null; peakRms=0; dipped=false; }
+  if (freq<55 || freq>1400){ if(rms<0.012) $("heard").innerHTML="Heard: <b>—</b>"; return; }
+  const midiFloat=69+12*Math.log2(freq/440);
+  const midi=Math.round(midiFloat);
+  if (Math.abs(midiFloat-midi)>0.45) return; // between notes, ignore
+  $("heard").innerHTML=`Heard: <b>${midiToName(midi)}</b> (${freq.toFixed(0)} Hz)`;
+  if (midi!==stableMidi){ stableMidi=midi; stableSince=now; return; }
+  const held=now-stableSince;
+  if (pos>=NOTES.length) return;
+  const expected=NOTES[pos].midi, flex=$("octave-flex").checked;
+  const match=flex?(midi%12)===(expected%12):midi===expected;
+  if (match && armed && held>90){
+    armed=false; peakRms=rms; dipped=false; stableMidi=null;
+    judge(midi);
+  } else if (!match && held>200 && wrongLatched!==midi){
+    wrongLatched=midi; judge(midi);
+  }
+  if (match) wrongLatched=null;
+}
+$("mic-btn").onclick=async()=>{
+  if (listening){
+    listening=false; micStream?.getTracks().forEach(t=>t.stop());
+    $("mic-btn").textContent="🎤 Start listening"; $("message").textContent="Microphone off.";
+    return;
+  }
+  try{
+    const ctx=ensureCtx();
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const src=ctx.createMediaStreamSource(micStream);
+    analyser=ctx.createAnalyser(); analyser.fftSize=4096;
+    src.connect(analyser);
+    listening=true; armed=true;
+    $("mic-btn").textContent="⏹ Stop listening";
+    $("message").textContent="Listening… play the highlighted note: "+(NOTES[pos]?.name??"—");
+    listenLoop();
+  }catch(err){
+    $("message").textContent="Microphone access was denied or unavailable. Check browser permissions, or use the on-screen piano.";
+  }
+};
+</script>
+</body>
+</html>
